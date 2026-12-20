@@ -36,14 +36,14 @@ flowchart LR
 
 | Step | What happens | Code |
 |---|---|---|
-| 1 | Open the FT232H (VID:PID 0403:6014), MPSSE mode, TCK 6 MHz | `IOFtdi::IOFtdi` |
-| 2 | Scan the chain, read the IDCODE: 0x02210093 = XC3S50A, IR length 6, family 0x11 | `get_id`, `devlist.h` |
-| 3 | Load `bscan_spi.bit` into the FPGA's configuration SRAM over JTAG | `ProgAlgXC3S::array_program` |
-| 4 | Select USER1 (IR = 0x02). From now on every DR scan is one SPI transaction | `ProgAlgSpi::ProgramSpi` |
-| 5 | Identify the flash (JEDEC ID), erase the sectors the file needs, blank-check | `Spi_Identify`, `Spi_PartialErase`, `Spi_Verify` |
-| 6 | Program page by page (256 bytes), then read back and compare | `Spi_Write`, `Spi_Verify` |
-| 7 | JPROGRAM (IR = 0x0B): the FPGA clears its SRAM and boots again, now from the flash (if its mode pins select Master SPI, see section 6) | end of `ProgramSpi` |
-| 8 | With `-r`: also send a REBOOT/IPROG command packet through CFG_IN | `ProgAlgXC3S::Reconfigure` |
+| 1 | Open the FT232H (VID:PID 0403:6014), MPSSE mode, TCK 6 MHz | [`IOFtdi::IOFtdi`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/ioftdi.cpp#L32) |
+| 2 | Scan the chain, read the IDCODE: 0x02210093 = XC3S50A, IR length 6, family 0x11 | [`get_id`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/butterfly.cpp#L54), [`devlist.h`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/devlist.h#L2) |
+| 3 | Load `bscan_spi.bit` into the FPGA's configuration SRAM over JTAG | [`ProgAlgXC3S::array_program`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgxc3s.cpp#L134) |
+| 4 | Select USER1 (IR = 0x02). From now on every DR scan is one SPI transaction | [`ProgAlgSpi::ProgramSpi`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L1028) |
+| 5 | Identify the flash (JEDEC ID), erase the sectors the file needs, blank-check | [`Spi_Identify`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L151), [`Spi_PartialErase`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L585), [`Spi_Verify`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L925) |
+| 6 | Program page by page (256 bytes), then read back and compare | [`Spi_Write`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L744), [`Spi_Verify`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L925) |
+| 7 | JPROGRAM (IR = 0x0B): the FPGA clears its SRAM and boots again, now from the flash (if its mode pins select Master SPI, see section 6) | end of [`ProgramSpi`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L1028) |
+| 8 | With `-r`: also send a REBOOT/IPROG command packet through CFG_IN | [`ProgAlgXC3S::Reconfigure`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgxc3s.cpp#L164) |
 
 Other modes: `-s e` (erase only: bulk erase and blank check, no `-f` needed), `-s p` (program only), `-s v` (verify
 only), `-a/-A addr:file` (append a binary file after the bitstream, plain or bit reversed).
@@ -86,13 +86,13 @@ The flash's W (write protect) and HOLD pins must be high while erasing or progra
 | ADBUS3 | TMS | out | 1 |
 | ACBUS2 | — | out | 1 |
 
-Settings: `SET_BITS_LOW 0x08 0x0b`, `SET_BITS_HIGH 0x04 0x04`, `TCK_DIVISOR 0`. [fireprog](https://github.com/isabekov/fireprog) never disables the FT232H's
+Settings: [`SET_BITS_LOW 0x08 0x0b`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/ioftdi.cpp#L111), [`SET_BITS_HIGH 0x04 0x04`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/ioftdi.cpp#L113), [`TCK_DIVISOR 0`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/ioftdi.cpp#L112). [fireprog](https://github.com/isabekov/fireprog) never disables the FT232H's
 divide-by-5 prescaler, so TCK = 12 MHz / 2 = 6 MHz. Data is shifted LSB first, TDI changes on TCK's falling edge.
 OpenOCD's `FT232H.cfg` (`ftdi_layout_init 0x0088 0x008b`) uses the same four JTAG pins and also drives ADBUS7 high.
 
 ### 3. Step 3: loading bscan_spi.bit into the FPGA
 
-`ProgAlgXC3S::array_program`, with the Spartan-3A's 6-bit JTAG instructions:
+[`ProgAlgXC3S::array_program`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgxc3s.cpp#L134), with the Spartan-3A's 6-bit JTAG instructions:
 
 | Instruction | IR code | Use |
 |---|---|---|
@@ -109,7 +109,7 @@ OpenOCD's `FT232H.cfg` (`ftdi_layout_init 0x0088 0x008b`) uses the same four JTA
 The IR capture value tells the state: bit 5 DONE, bit 4 house cleaning done, bit 3 ISC enabled, bit 2 ISC done,
 bits 1:0 = 01. `fireprog -c` prints these bits; `fireprog -C` reads the STAT register (DONE, INIT, MODE pins, …).
 
-The `.bit` file's header is skipped. For the FPGA path each byte is bit reversed (`readFile(name)`, flip = true),
+The `.bit` file's header is skipped. For the FPGA path each byte is bit reversed ([`readFile(name)`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/bitfile.cpp#L57), flip = true),
 because JTAG shifts LSB first and configuration data is MSB first.
 
 ### 4. Step 4: the bridge, bscan_spi.vhd
@@ -151,7 +151,7 @@ select is only low for the bits of the command.
 
 #### Bits of one DR scan
 
-`Spi_Command(tdi, tdo, L)` builds a DR of `8 × (bytes + 5)` bits, where bytes = ⌈L/8⌉:
+[`Spi_Command(tdi, tdo, L)`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L67) builds a DR of `8 × (bytes + 5)` bits, where bytes = ⌈L/8⌉:
 
 ```mermaid
 flowchart LR
@@ -171,7 +171,7 @@ flowchart LR
 DR bits are shifted left to right (first to last). On TDO, reply byte k comes back as DR byte k+5
 (4 header bytes + 8-bit delay).
 
-* Every byte is bit reversed (`bRevTable`) before shifting. JTAG sends LSB first, so the flash sees each byte MSB
+* Every byte is bit reversed ([`bRevTable`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/tools.cpp#L5)) before shifting. JTAG sends LSB first, so the flash sees each byte MSB
   first, and the header lands in `tdi_mem` as 0x59A6_LLLL.
 * After the falling edge that ends the 32-bit header, CS goes low. SCK is low at that moment, so the flash runs in
   SPI mode 0: it samples MOSI on SCK's rising edge, while TDI changes on TCK's falling edge.
@@ -182,6 +182,28 @@ DR bits are shifted left to right (first to last). On TDO, reply byte k comes ba
 * The trailing pad byte gives the 8-bit-delayed MISO data time to come out on TDO. Its SCK edges happen with CS high,
   so the flash ignores them.
 * At Update-DR the reset clears the state and CS goes high. Between scans SCK idles high and MOSI low.
+
+#### Why the 0x59A6 header (`0101100110100110`)
+
+The 16-bit value 0x59A6 is a start marker. Until the bridge has seen it, followed by the 16-bit length, CS stays high and
+the flash ignores whatever is on MOSI.
+
+* **Finding the start of the command.** While USER1 is selected, every TCK in Shift-DR also clocks SCK, and the bridge
+  cannot tell which bit is the first real one. Other devices in the JTAG chain that sit in BYPASS add one bit each in
+  front of the data, and there may be an extra DRCK1 edge around Capture-DR. On every falling edge of DRCK1 the bridge
+  compares the last 32 bits received (`tdi_mem(31:16) = 0x59A6`), so any number of junk bits before the header are
+  skipped. Once it matches, `tdi_mem(15:0)` becomes `len`, CS goes low and the following bits go to the flash.
+* **Protecting the flash from stray scans.** A tool that selects USER1 and shifts arbitrary data (chain detection, a
+  mistake) almost never produces a match, so CS never goes low and the flash cannot receive an accidental erase or
+  write command. The pattern mixes 0s and 1s, unlike the all-0 or all-1 streams that stuck lines or idle scans
+  produce, and 0xA6 is the bitwise inverse of 0x59 (`01011001` / `10100110`), so it is unlikely to occur by chance.
+* **Telling the bridge when to stop.** SCK keeps toggling for the whole DR scan, including the trailing pad byte that
+  brings the last MISO bits out on TDO. The length after the marker tells the bridge when to raise CS again, so those
+  extra clocks never reach the flash.
+
+The value itself means nothing to the flash or the FPGA. It is a convention shared by `bscan_spi.vhd` and fireprog
+([`Spi_Command`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L67) in [`progalgspi.cpp`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp) sends the bytes 0x59 and 0xA6), carried over from xc3sprog's JTAG-to-SPI bridge.
+Any other value works as long as both sides change it together.
 
 ### 5. Steps 5–6: SPI commands for the M25PE10
 
@@ -201,15 +223,15 @@ GENERIC`, 24-bit addresses.
 Sequence for `-s a` (the default): identify → check the file fits → sector erase → blank check → program all pages →
 verify all pages → JPROGRAM.
 
-The flash gets the `.bit` file's data bytes unchanged (`readFile(name, false)`, no bit flip, header removed). That is
+The flash gets the `.bit` file's data bytes unchanged ([`readFile(name, false)`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/bitfile.cpp#L57), no bit flip, header removed). That is
 the byte order the FPGA expects when it reads the flash MSB first in Master SPI mode. XAPP974 calls this an
 "SPI-formatted" file, bit reversed relative to a Xilinx PROM file. An XC3S50A bitstream is about 54 KB, so it fits in
 the first 64 KiB sector.
 
 Leftovers from the Atmel DataFlash code path, harmless on the M25PE10:
-* After each page, `Spi_Write` also sends `0x88` (Atmel "buffer to main memory"). It isn't a valid M25PE command, so
+* After each page, [`Spi_Write`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L744) also sends [`0x88`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L853) (Atmel "buffer to main memory"). It isn't a valid M25PE command, so
   the flash ignores it.
-* In `ProgramSpi`, `if (!Spi_Identify() && !Spi_Check()) return false;` continues when only one of the two checks
+* In [`ProgramSpi`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L1028), [`if (!Spi_Identify() && !Spi_Check()) return false;`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L1038) continues when only one of the two checks
   passes.
 
 ### 6. Step 7–8: booting from the flash
@@ -227,13 +249,13 @@ pins select Master SPI:
 
 **Measured on this board:** iMPACT's status readback during today's programming showed **M0 = 1, M1 = 0, M2 = 1
 (M[2:0] = 101, JTAG mode)** and VS[2:0] = 101 (READ 0x03). With those mode pins, the JPROGRAM at the end of
-`ProgramSpi` (and `-r`) clears the FPGA but it will **not** load the design from the flash. Set M2 low (M[2:0] = 001)
+[`ProgramSpi`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp#L1028) (and `-r`) clears the FPGA but it will **not** load the design from the flash. Set M2 low (M[2:0] = 001)
 for the flash to be used at power-up or after reconfiguration. Check the board's M2 strap or jumper. `fireprog -C`
 prints the MODE pins.
 
-`-r` (`ProgAlgXC3S::Reconfigure`) sends JSHUTDOWN, then this packet through CFG_IN, then JSTART:
+`-r` ([`ProgAlgXC3S::Reconfigure`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgxc3s.cpp#L164)) sends JSHUTDOWN, then this packet through CFG_IN, then JSTART:
 
-| Bytes as stored (`xc3sbuf`) | Word as seen by the FPGA (each byte bit reversed) | Meaning |
+| Bytes as stored ([`xc3sbuf`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgxc3s.cpp#L188)) | Word as seen by the FPGA (each byte bit reversed) | Meaning |
 |---|---|---|
 | ff ff | FFFF | dummy |
 | 55 99 | AA99 | sync word (Spartan-3A) |
@@ -241,8 +263,8 @@ prints the MODE pins.
 | 00 70 | 000E | IPROG (reboot) |
 | 04 00, 04 00 | 2000, 2000 | NOOP |
 
-The source comments name the words in the opposite order of the arrays: the comment above `xc3sbuf` (AR #31913,
-"9955 / 850c / 7000") and the one above `xc6sbuf` (XTP038, "AA99 5566 / 30A1 / 000E") are swapped. The bytes above
+The source comments name the words in the opposite order of the arrays: the comment above [`xc3sbuf`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgxc3s.cpp#L188) (AR #31913,
+"9955 / 850c / 7000") and the one above [`xc6sbuf`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgxc3s.cpp#L198) (XTP038, "AA99 5566 / 30A1 / 000E") are swapped. The bytes above
 are the ones actually sent to the Spartan-3A.
 
 ### 7. Practical notes
@@ -253,6 +275,6 @@ are the ones actually sent to the Spartan-3A.
   the device change.
 * Erase-only and program/verify-only runs: `fireprog -b bscan_spi.bit -s e`, `-f Circuit.bit -b bscan_spi.bit -s p`,
   `-s v`.
-* [fireprog](https://github.com/isabekov/fireprog) sources (`src/`): `butterfly.cpp` (main), `progalgxc3s.cpp` (FPGA configuration over JTAG), `progalgspi.cpp` (SPI flash
-  algorithms), `jtag.cpp` / `iobase.cpp` / `ioftdi.cpp` (TAP state machine and FT232H MPSSE), `bitfile.cpp` (`.bit`
-  parsing, bit reversal), `devlist.h` (IDCODE → IR length).
+* [fireprog](https://github.com/isabekov/fireprog) sources ([`src/`](https://github.com/isabekov/fireprog/tree/ee903198e93998065e620733f6e0d0a3f94e3486/src)): [`butterfly.cpp`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/butterfly.cpp) (main), [`progalgxc3s.cpp`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgxc3s.cpp) (FPGA configuration over JTAG), [`progalgspi.cpp`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/progalgspi.cpp) (SPI flash
+  algorithms), [`jtag.cpp`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/jtag.cpp) / [`iobase.cpp`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/iobase.cpp) / [`ioftdi.cpp`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/ioftdi.cpp) (TAP state machine and FT232H MPSSE), [`bitfile.cpp`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/bitfile.cpp) (`.bit`
+  parsing, bit reversal), [`devlist.h`](https://github.com/isabekov/fireprog/blob/ee903198e93998065e620733f6e0d0a3f94e3486/src/devlist.h) (IDCODE → IR length).
