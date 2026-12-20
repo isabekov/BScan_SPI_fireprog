@@ -23,11 +23,11 @@ The method is what Xilinx calls *indirect in-system programming* in
 JTAG shifts into SPI transactions on the FPGA's configuration pins. iMPACT does the same with a closed Xilinx core.
 [fireprog](https://github.com/isabekov/fireprog) uses this open bridge instead.
 
-```
- PC (fireprog) ──USB── FT232H ──JTAG── XC3S50A ──SPI── M25PE10
-                       MPSSE           [bscan_spi.bit       (Master SPI boot
-                       6 MHz TCK        in SRAM: USER1       flash)
-                                        DR <-> SPI bridge]
+```mermaid
+flowchart LR
+    PC["PC<br/>fireprog"] -- USB --> FT["FT232H<br/>MPSSE, 6 MHz TCK"]
+    FT -- JTAG --> FPGA["XC3S50A<br/>bscan_spi.bit in SRAM:<br/>USER1 DR ↔ SPI bridge"]
+    FPGA -- SPI --> FL["M25PE10<br/>Master SPI boot flash"]
 ```
 
 ### 1. Overall sequence
@@ -153,15 +153,23 @@ select is only low for the bits of the command.
 
 `Spi_Command(tdi, tdo, L)` builds a DR of `8 × (bytes + 5)` bits, where bytes = ⌈L/8⌉:
 
+```mermaid
+flowchart LR
+    subgraph H["Header, 32 bits: CS high, bridge waits for it"]
+        direction LR
+        B0["0x59"] --> B1["0xA6"] --> B2["L[15:8]"] --> B3["L[7:0]"]
+    end
+    subgraph D["SPI bytes: CS low for L+1 SCK edges"]
+        D0["command, address, data<br/>(MSB of each byte first)"]
+    end
+    subgraph P["Pad: CS high"]
+        P0["1 byte"]
+    end
+    B3 --> D0 --> P0
 ```
- shifted first ─────────────────────────────────────────────────────────▶ shifted last
- ┌──────┬──────┬────────┬────────┬────────────────────────────┬────────┐
- │ 0x59 │ 0xA6 │ L[15:8]│ L[7:0] │ SPI bytes (command, addr,  │ 1 byte │
- │      header (32 bits)          │ data; MSB of each first)   │  pad   │
- └──────┴──────┴────────┴────────┴────────────────────────────┴────────┘
- CS:     high (bridge waits for the header)   low for L+1 SCK edges, then high
- TDO:    reply byte k comes back as DR byte k+5 (4 header bytes + 8-bit delay)
-```
+
+DR bits are shifted left to right (first to last). On TDO, reply byte k comes back as DR byte k+5
+(4 header bytes + 8-bit delay).
 
 * Every byte is bit reversed (`bRevTable`) before shifting. JTAG sends LSB first, so the flash sees each byte MSB
   first, and the header lands in `tdi_mem` as 0x59A6_LLLL.
